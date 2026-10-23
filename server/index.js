@@ -45,13 +45,19 @@ const TOOLS = [
   },
   {
     name: "find_renewal",
-    description: "Search the bundled NYPL cce-renewals index by title and author (fuzzy match).",
+    description:
+      "Search the bundled NYPL cce-renewals index. A row counts only when the title matches and the original registration year (odat) is within 1 year of year. An author match alone never counts.",
     inputSchema: {
       type: "object",
       properties: {
         title: { type: "string" },
         author: { type: "string" },
+        year: {
+          type: "integer",
+          description: "Publication year. Compared with the NYPL original registration year (odat), ±1.",
+        },
       },
+      required: ["title", "year"],
     },
   },
   {
@@ -74,7 +80,7 @@ async function handleToolCall(name, args) {
     case "hathitrust_rights":
       return withDisclaimer(await hathitrustRights(args.id));
     case "find_renewal":
-      return withDisclaimer(findRenewal(args.title, args.author));
+      return withDisclaimer(findRenewal(args.title, args.author, { year: args.year }));
     case "author_dates":
       return withDisclaimer(await authorDates(args.name));
     default:

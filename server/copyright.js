@@ -20,6 +20,7 @@ function normalizeVerdict(verdict) {
  * @param {object} opts
  * @param {number} [opts.publicationYear]
  * @param {boolean} [opts.renewalFound]
+ * @param {boolean} [opts.renewalInconclusive] sample index only; a miss is not a negative
  * @param {boolean} [opts.foreign]
  * @param {boolean} [opts.unpublished]
  * @param {number} [opts.currentYear]
@@ -27,6 +28,7 @@ function normalizeVerdict(verdict) {
 function assessPublication({
   publicationYear,
   renewalFound,
+  renewalInconclusive = false,
   foreign = false,
   unpublished = false,
   currentYear = new Date().getFullYear(),
@@ -84,10 +86,18 @@ function assessPublication({
       return { verdict: "in copyright", reasons, cutoff, currentYear };
     }
     if (renewalFound === false) {
-      reasons.push("No renewal match was found in the bundled NYPL search index (title matching is imperfect).");
+      reasons.push(
+        "No NYPL row matched this title with an original registration year within 1 year (the index can still miss a renewal)."
+      );
       return { verdict: "likely PD", reasons, cutoff, currentYear };
     }
-    reasons.push("Renewal status was not checked; use find_renewal or provide renewal search results.");
+    if (renewalInconclusive) {
+      reasons.push(
+        "Renewal status is unknown because the loaded file is the sample fixture, not the NYPL renewal index."
+      );
+    } else {
+      reasons.push("Renewal status was not checked; use find_renewal or provide renewal search results.");
+    }
     return { verdict: "unknown", reasons, cutoff, currentYear };
   }
 
