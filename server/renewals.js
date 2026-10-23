@@ -6,6 +6,23 @@ const path = require("path");
 const INDEX_PATH = path.join(__dirname, "..", "data", "renewals-index.json");
 const FIXTURE_PATH = path.join(__dirname, "..", "data", "renewals-fixture.json");
 
+const TITLE_STOP = new Set([
+  "a",
+  "an",
+  "the",
+  "of",
+  "and",
+  "or",
+  "by",
+  "in",
+  "on",
+  "for",
+  "to",
+  "with",
+  "from",
+  "at",
+]);
+
 function normalizeText(s) {
   return String(s || "")
     .toLowerCase()
@@ -17,6 +34,41 @@ function normalizeText(s) {
 
 function tokenSet(s) {
   return new Set(normalizeText(s).split(/\s+/).filter(Boolean));
+}
+
+function significantTitleTokens(s) {
+  return normalizeText(s)
+    .split(/\s+/)
+    .filter((t) => t.length > 2 && !TITLE_STOP.has(t));
+}
+
+/** Title match: equal, or the full query is contained, or every significant query token is in the row. */
+function titlesMatch(queryTitle, rowTitle) {
+  const q = normalizeText(queryTitle);
+  const r = normalizeText(rowTitle);
+  if (!q || !r) return false;
+  if (q === r) return true;
+  const shorter = q.length <= r.length ? q : r;
+  const longer = shorter === q ? r : q;
+  const shorterWords = shorter.split(/\s+/).filter(Boolean);
+  if (longer.includes(shorter) && shorterWords.length >= 2 && shorter.length >= 10) return true;
+  const sig = significantTitleTokens(q);
+  if (sig.length < 2) return false;
+  const rt = tokenSet(r);
+  return sig.every((t) => rt.has(t));
+}
+
+function originalRegistrationYear(odat) {
+  const m = String(odat || "").match(/(\d{4})/);
+  return m ? parseInt(m[1], 10) : null;
+}
+
+/** Original registration year (NYPL odat) within ±1 of the publication year. */
+function yearWithinOne(queryYear, odat) {
+  const y = queryYear == null || queryYear === "" ? NaN : parseInt(String(queryYear), 10);
+  const rowYear = originalRegistrationYear(odat);
+  if (!Number.isInteger(y) || rowYear == null) return false;
+  return Math.abs(y - rowYear) <= 1;
 }
 
 function scoreMatch(queryTitle, queryAuthor, row) {
@@ -64,14 +116,23 @@ function loadRenewalIndex() {
   return cachedIndex;
 }
 
+function defaultIndexSource() {
+  if (fs.existsSync(INDEX_PATH)) return "data/renewals-index.json";
+  if (fs.existsSync(FIXTURE_PATH)) return "data/renewals-fixture.json";
+  return "none";
+}
+
 function findRenewal(title, author, options = {}) {
   const limit = options.limit ?? 10;
-  const minScore = options.minScore ?? 35;
-  const index = loadRenewalIndex();
+  const index = options.index || loadRenewalIndex();
+  const indexSource = options.indexSource || (options.index ? "override" : defaultIndexSource());
+  const queryYear = options.year == null || options.year === "" ? null : parseInt(String(options.year), 10);
   const scored = [];
   for (const row of index) {
-    const score = scoreMatch(title, author, row);
-    if (score >= minScore) scored.push({ score, row });
+    // Author overlap never qualifies a row. Title and original year both have to hit.
+    if (!titlesMatch(title, row.title)) continue;
+    if (!yearWithinOne(queryYear, row.odat)) continue;
+    scored.push({ score: scoreMatch(title, author, row), row });
   }
   scored.sort((a, b) => b.score - a.score);
   const matches = scored.slice(0, limit).map(({ score, row }) => ({
@@ -85,8 +146,9 @@ function findRenewal(title, author, options = {}) {
   }));
 
   return {
-    query: { title, author },
-    indexSource: fs.existsSync(INDEX_PATH) ? "data/renewals-index.json" : "data/renewals-fixture.json",
+    query: { title, author, year: Number.isInteger(queryYear) ? queryYear : null },
+    indexSource,
+    indexAuthoritative: indexSource === "data/renewals-index.json",
     matchCount: matches.length,
     renewalFound: matches.length > 0,
     matches,
@@ -96,6 +158,8 @@ function findRenewal(title, author, options = {}) {
 
 module.exports = {
   normalizeText,
+  titlesMatch,
+  yearWithinOne,
   findRenewal,
   loadRenewalIndex,
   INDEX_PATH,

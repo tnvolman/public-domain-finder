@@ -8,16 +8,17 @@ Guidance, not legal advice. US only. Every tool response includes that sentence.
 
 You need Node.js 18 or later on your `PATH`. The server uses the Node standard library (`readline`, `fs`, `path`, `child_process`) and global `fetch`. There is no `package.json` and nothing to install with npm.
 
-This repository is an Agent Plugin. [`plugin.json`](plugin.json) at the repo root names it `public-domain-finder`, points `skills` at `./skills/`, and points `mcpServers` at [`mcp.json`](mcp.json). [`mcp.json`](mcp.json) starts one process:
+This repository is an Agent Plugin. [`plugin.json`](plugin.json) at the repo root names it `public-domain-finder`, points `skills` at `./skills/`, and points `mcpServers` at [`mcp.json`](mcp.json). [`mcp.json`](mcp.json) starts one stdio process with the plugin root on the path and as the working directory:
 
 ```json
 {
   "command": "node",
-  "args": ["server/index.js"]
+  "args": ["${CURSOR_PLUGIN_ROOT}/server/index.js"],
+  "cwd": "${CURSOR_PLUGIN_ROOT}"
 }
 ```
 
-That process speaks newline-delimited JSON-RPC on stdin and stdout.
+That process speaks newline-delimited JSON-RPC on stdin and stdout. Cursor expands `${CURSOR_PLUGIN_ROOT}` to the installed plugin directory.
 
 Cursor's plugin docs (read 23 October 2026 from [cursor.com/docs/plugins](https://cursor.com/docs/plugins)) load a local plugin from a folder under `~/.cursor/plugins/local/`:
 
@@ -27,37 +28,43 @@ Cursor's plugin docs (read 23 October 2026 from [cursor.com/docs/plugins](https:
 
 On Enterprise, local imports also require **Allow Local Plugin Imports** under **Dashboard → Settings → Security & Identity → Marketplace and Plugins**. That setting is off by default, and a marketplace plugin of the same name takes precedence over the local copy.
 
-`mcp.json` does not set `type`, `cwd`, or `${CURSOR_PLUGIN_ROOT}`. The server argument is the relative path `server/index.js`. Cursor's plugin reference expands `${CURSOR_PLUGIN_ROOT}` in `command`, `args`, `env`, and `cwd`; this file does not use that variable, so Node has to be started with the plugin directory as its working directory.
-
-The full renewal index is optional. From the plugin directory:
+The NYPL renewal index is already in [`data/renewals-index.json`](data/renewals-index.json) (165,078 rows, about 28 MB). Attribution is in [`data/renewals-index.ATTRIBUTION.txt`](data/renewals-index.ATTRIBUTION.txt). To rebuild it from upstream:
 
 ```bash
 node scripts/build-renewals.js
 ```
 
-That downloads the TSV files in [NYPL/cce-renewals](https://github.com/NYPL/cce-renewals) `data/` on `master` and writes `data/renewals-index.json`, which is gitignored. With no index file, searches use the three-row sample in [`data/renewals-fixture.json`](data/renewals-fixture.json).
+That downloads the TSV files in [NYPL/cce-renewals](https://github.com/NYPL/cce-renewals) `data/` on `master`. If `data/renewals-index.json` is missing, searches use the three-row sample in [`data/renewals-fixture.json`](data/renewals-fixture.json), and a miss in the renewal window is `unknown`.
 
 ## Tools
 
 | Tool | Input | What it does |
 |------|--------|----------------|
 | `check_work` | `title`, `author`, `year`, optional `isbn`, `oclc`, `foreign`, `unpublished` | US published-work verdict: `PD`, `likely PD`, `in copyright`, or `unknown` |
-| `find_renewal` | `title`, `author` | Fuzzy search of the local NYPL index |
+| `find_renewal` | `title`, `year`, optional `author` | Local NYPL search. A hit needs a title match and an original registration year within ±1. Author alone never counts |
 | `hathitrust_rights` | `id` (OCLC, ISBN, or `oclc:` / `isbn:` / `lccn:`) | One HathiTrust Bibliographic API full-record lookup, then a cutoff check of the rights code |
 | `author_dates` | `name` | Wikidata birth and death years (P569 / P570). Not an input to `check_work` |
 
-## Example
+## Examples
 
-Question: Is *Strangers on a Train* by Patricia Highsmith, published in 1950, in the US public domain?
+These are `check_work` calls made on 23 October 2026 against the bundled NYPL index. The JSON is the tool output, unchanged.
 
-On 23 October 2026, `check_work` was called with `title` `"Strangers on a train"`, `author` `"Patricia Highsmith"`, and `year` `1950`. `data/renewals-index.json` was absent, so the server searched `data/renewals-fixture.json`. The tool returned:
+*Strangers on a Train*, Patricia Highsmith, 1950. Arguments:
+
+```json
+{
+  "title": "Strangers on a train",
+  "author": "Patricia Highsmith",
+  "year": 1950
+}
+```
 
 ```json
 {
   "disclaimer": "Guidance, not legal advice. US only.",
   "verdict": "in copyright",
   "reasons": [
-    "NYPL renewal index: 1 possible match(es).",
+    "NYPL renewal index: 1 title match(es) with an original registration year within 1 year of 1950.",
     "95-year term: works published 1930 or earlier are PD in 2026 (published 1950).",
     "Works published 1931–1963 enter the public domain only if copyright was not renewed.",
     "A renewal record was found for this work."
@@ -70,32 +77,62 @@ On 23 October 2026, `check_work` was called with `title` `"Strangers on a train"
 }
 ```
 
-The fixture row behind that match is Mary Patricia Highsmith, *Strangers on a train.*, original registration `A41904` dated `1950-03-15`, renewal id `R663598` dated `1977-06-06`.
+The matching row is Mary Patricia Highsmith, *Strangers on a train.*, original registration `A41904` dated `1950-03-15`, renewal id `R663598` dated `1977-06-06`.
+
+*Gone with the Wind*, Margaret Mitchell, 1936. Arguments:
+
+```json
+{
+  "title": "Gone with the Wind",
+  "author": "Margaret Mitchell",
+  "year": 1936
+}
+```
+
+```json
+{
+  "disclaimer": "Guidance, not legal advice. US only.",
+  "verdict": "in copyright",
+  "reasons": [
+    "NYPL renewal index: 2 title match(es) with an original registration year within 1 year of 1936.",
+    "95-year term: works published 1930 or earlier are PD in 2026 (published 1936).",
+    "Works published 1931–1963 enter the public domain only if copyright was not renewed.",
+    "A renewal record was found for this work."
+  ],
+  "publicationYearCutoff": 1930,
+  "currentYear": 2026,
+  "title": "Gone with the Wind",
+  "author": "Margaret Mitchell",
+  "publicationYear": 1936
+}
+```
+
+Those two rows are both original registration date `1936-06-30`, renewal ids `R318690` and `R318689`, renewed `1963-07-01`. The 1939 motion-picture edition is outside the ±1 year window and is not one of the two matches.
 
 ## Rules the code applies
 
 `server/copyright.js` uses the calendar year at runtime. The public-domain cutoff is `currentYear - 96` (1930 in 2026, which is the year the tests pin). A publication year on or before that cutoff is `PD`.
 
-- A year after the cutoff through 1963 is `in copyright` when a renewal match is found, `likely PD` when the search finds none, and `unknown` when title and author are both missing so no search runs.
+- A year after the cutoff through 1963 is `in copyright` when the NYPL index has a title match whose original registration year (`odat`) is within 1 year of the publication year. It is `likely PD` when the full index has no such row. It is `unknown` when the title is missing, or when the only file loaded is the three-row fixture and that fixture has no match. An author match alone never counts.
 - 1964–1977 is `in copyright`. The code describes those years as automatic renewal and does not search the renewal index.
 - A year after 1977 is `in copyright`. The reason text says the 1976 Act term is not fully modeled. There is no life-plus-70 calculation.
 - `foreign: true` is `unknown`. The reason text says country-of-origin, URAA, and treaty rules are not modeled.
 - `unpublished: true` is `unknown`. The reason text says life-of-author terms are not modeled.
 - A missing year is `unknown`, unless `isbn` or `oclc` is set and a HathiTrust record supplies one.
 
-`find_renewal` lowercases and strips punctuation, then scores exact, substring, and token overlap. It keeps rows scoring at least 35 and returns at most 10.
+`find_renewal` lowercases and strips punctuation. A row is kept only when the title matches (equal, contained, or every significant query token is present) and `odat` is within ±1 year. Author text only affects rank among those rows. At most 10 rows are returned.
 
 ## Limits
 
 This is guidance for a quick US published-work check. It is not legal advice, and it is not a search of the US Copyright Office.
 
-A `likely PD` result means the loaded JSON file had no row at or above the score threshold. Until you build `data/renewals-index.json`, that file is a three-row sample, so a miss is the expected result for almost every other book. Title and author matching can still attach the wrong renewal or miss the right one after the full index is built.
+A `likely PD` result means the bundled NYPL index had no title match within one year of the publication year. That can still be wrong: the index can miss a renewal, and a contained title can attach a related edition. With only `data/renewals-fixture.json`, the same miss is `unknown`, not `likely PD`. Author overlap by itself never produces a match, so a 1962 renewal of one Agatha Christie book does not flag a different Christie book from 1939.
 
 The NYPL files are renewal entries from about 1950 through 1991, plus a few later years. They are not a complete list of US renewals, and some titles are thin. Absence from the index is not proof that a copyright was never renewed.
 
 `author_dates` does not change a verdict. Foreign works, unpublished works, and the post-1977 term each stop at the branches above. There is no separate path for sound recordings or other classes of work; a year is handled as a US publication year.
 
-HathiTrust checking compares `pd`, `pdus`, `ic`, and `ic-world` with the same 95-year cutoff when the record has a publication year. For `pd` and `pdus`, a mismatch note is added when the year is after the cutoff and after 1923. Other codes are labeled from a short table (`und`, `world`, `noprv`, `cc`) or reported as unknown. The rights code is not re-decided locally.
+HathiTrust checking compares `pd`, `pdus`, `ic`, `ic-world`, and `icus` with the same 95-year cutoff when the record has a publication year. `icus` is labeled in copyright in the United States and public domain elsewhere, and it is treated as in-copyright for that US cutoff check. For `pd` and `pdus`, a mismatch note is added when the year is after the cutoff and after 1923. Other codes are labeled from a short table (`und`, `world`, `noprv`, `cc`) or reported as unknown. The rights code is not re-decided locally.
 
 `hathitrust_rights` and `author_dates` need outbound HTTPS. `check_work` calls HathiTrust only when `isbn` or `oclc` is present and `year` is missing. `find_renewal` reads a local file.
 
@@ -103,7 +140,7 @@ HathiTrust checking compares `pd`, `pdus`, `ic`, and `ic-world` with the same 95
 
 ### NYPL renewals (CC0)
 
-Renewal rows come from [NYPL/cce-renewals](https://github.com/NYPL/cce-renewals). On 23 October 2026 the raw [`LICENSE`](https://raw.githubusercontent.com/NYPL/cce-renewals/master/LICENSE) file was the CC0 1.0 Universal legal code, beginning "CC0 1.0 Universal". The upstream README describes tab-delimited *Catalog of Copyright Entries* renewals for 1950–1977 (Project Gutenberg transcriptions) and 1978–1991 (Copyright Office database), with a sprinkling of later years from data Google released. `scripts/build-renewals.js` downloads whatever `.tsv` files are in that repository's `data/` directory on `master`. The committed fixture is three rows of that data.
+Renewal rows come from [NYPL/cce-renewals](https://github.com/NYPL/cce-renewals). On 23 October 2026 the raw [`LICENSE`](https://raw.githubusercontent.com/NYPL/cce-renewals/master/LICENSE) file was the CC0 1.0 Universal legal code, beginning "CC0 1.0 Universal". The upstream README describes tab-delimited *Catalog of Copyright Entries* renewals for 1950–1977 (Project Gutenberg transcriptions) and 1978–1991 (Copyright Office database), with a sprinkling of later years from data Google released. `scripts/build-renewals.js` downloads whatever `.tsv` files are in that repository's `data/` directory on `master`. The committed index is the 23 October 2026 build of those files: 165,078 rows, 29,085,662 bytes, fields `author`, `title`, `oreg`, `odat`, `id`, and `rdat`. See [`data/renewals-index.ATTRIBUTION.txt`](data/renewals-index.ATTRIBUTION.txt). The three-row fixture remains in the repo for the case where the index file is absent.
 
 ### Wikidata (CC0 for the data this tool reads)
 
@@ -133,10 +170,10 @@ What leaves the machine is listed in [PRIVACY.md](PRIVACY.md). Renewal search is
 node scripts/prove.js
 ```
 
-The script checks the 2026 cutoff, the verdict table, the Highsmith fixture row (`R663598`), a HathiTrust `pdus` cross-check, and a stdio `tools/list` / `tools/call` round trip.
+The script checks the 2026 cutoff, the verdict table, the bundled Highsmith renewal (`R663598`), that *Gone with the Wind* (1936) and *The Grapes of Wrath* (1939) are not `likely PD`, that a 1962 Agatha Christie renewal does not match an unrelated 1939 Christie book, the `icus` label, `${CURSOR_PLUGIN_ROOT}` in `mcp.json`, the MIT copyright line, and a stdio `tools/list` / `tools/call` round trip.
 
 ## Repository license
 
-[`plugin.json`](plugin.json) declares `"license": "MIT"`. This repository does not contain a `LICENSE` file.
+The plugin code is [MIT](LICENSE), Copyright 2026 Michael McClanahan. [`plugin.json`](plugin.json) names the same author and license. The NYPL rows stay under CC0; see the attribution file above.
 
 Built by Michael McClanahan (@TNVOLMAN)

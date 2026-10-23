@@ -4,6 +4,7 @@ const RIGHTS_MEANINGS = {
   pd: "Public domain (HathiTrust rights code pd).",
   pdus: "Public domain in the United States (HathiTrust rights code pdus).",
   ic: "In copyright (HathiTrust rights code ic).",
+  icus: "In copyright in the United States, public domain elsewhere (HathiTrust rights code icus).",
   "ic-world": "In copyright worldwide (HathiTrust rights code ic-world).",
   und: "Copyright undetermined (HathiTrust rights code und).",
   world: "Available worldwide per HathiTrust (rights code world).",
@@ -66,7 +67,7 @@ function verifyRightsCode(code, publishYear, currentYear) {
   const meaning = RIGHTS_MEANINGS[code] || `Unknown HathiTrust rights code: ${code}`;
   const notes = [meaning];
   const pdCodes = new Set(["pd", "pdus"]);
-  const icCodes = new Set(["ic", "ic-world"]);
+  const icCodes = new Set(["ic", "ic-world", "icus"]);
 
   if (publishYear != null) {
     const cutoff = currentYear - 96;

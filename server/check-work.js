@@ -37,26 +37,46 @@ async function checkWork(input, options = {}) {
   }
 
   let renewalFound;
-  if (
+  let renewalInconclusive = false;
+  const inRenewalWindow =
     publicationYear != null &&
     !foreign &&
     !unpublished &&
     publicationYear > currentYear - 96 &&
-    publicationYear <= 1963 &&
-    (title || author)
-  ) {
-    const renewal = findRenewal(title, author);
-    renewalFound = renewal.renewalFound;
-    if (renewal.renewalFound) {
-      reasons.push(`NYPL renewal index: ${renewal.matchCount} possible match(es).`);
+    publicationYear <= 1963;
+
+  if (inRenewalWindow) {
+    if (!String(title || "").trim()) {
+      reasons.push("Renewal search needs a title. An author match alone does not count.");
     } else {
-      reasons.push("NYPL renewal index: no match above score threshold.");
+      const renewal = findRenewal(title, author, {
+        year: publicationYear,
+        index: options.index,
+        indexSource: options.indexSource,
+      });
+      if (renewal.renewalFound) {
+        renewalFound = true;
+        reasons.push(
+          `NYPL renewal index: ${renewal.matchCount} title match(es) with an original registration year within 1 year of ${publicationYear}.`
+        );
+      } else if (!renewal.indexAuthoritative) {
+        renewalInconclusive = true;
+        reasons.push(
+          "Only the sample NYPL fixture is loaded. A missing row is not evidence that the copyright was never renewed."
+        );
+      } else {
+        renewalFound = false;
+        reasons.push(
+          "NYPL renewal index: no title match with an original registration year within 1 year of the publication year."
+        );
+      }
     }
   }
 
   const assessment = assessPublication({
     publicationYear,
     renewalFound,
+    renewalInconclusive,
     foreign,
     unpublished,
     currentYear,

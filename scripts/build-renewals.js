@@ -4,7 +4,7 @@
 /**
  * Build a compact JSON search index from NYPL cce-renewals TSV files (CC0).
  * Run: node scripts/build-renewals.js
- * Output: data/renewals-index.json (gitignored; produced at build/test time).
+ * Output: data/renewals-index.json (bundled in the repo; see data/renewals-index.ATTRIBUTION.txt).
  */
 
 const fs = require("fs");

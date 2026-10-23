@@ -13,7 +13,7 @@ Every tool response includes: **Guidance, not legal advice. US only.** Repeat th
 
 - Public domain / copyright status for US **published** works
 - HathiTrust `rightsCode` lookup by OCLC or ISBN
-- Copyright **renewal** search (1950–1991 index; best for registrations 1931–1963)
+- Copyright **renewal** search (bundled NYPL index of renewals filed about 1950–1991; a hit needs a title match and an original registration year within ±1)
 - Author **birth/death** years from Wikidata
 
 ## Tools (MCP `public-domain-finder`)
@@ -22,20 +22,20 @@ Every tool response includes: **Guidance, not legal advice. US only.** Repeat th
 |------|---------|
 | `check_work` | Verdict: PD, likely PD, in copyright, or unknown |
 | `hathitrust_rights` | HathiTrust Bibliographic API + rights verification |
-| `find_renewal` | Fuzzy search NYPL `cce-renewals` index |
+| `find_renewal` | NYPL `cce-renewals` search: title plus original year ±1. Author alone is never a hit |
 | `author_dates` | Wikidata P569/P570 |
 
 ## US rules (implemented)
 
 - Compute PD cutoff: `publicationYear <= currentYear - 96` (e.g. 1930 and earlier in 2026).
-- **1931–1963**: PD only if not renewed — call `find_renewal` when unsure.
+- **After the cutoff through 1963**: in copyright if a title matches a renewal whose original registration year is within ±1; likely PD only when the full NYPL index has no such row. The three-row fixture is not enough for that negative, and returns unknown. An author match alone never counts.
 - **1964–1977**: automatic renewal → treat as in copyright.
 - **Foreign** or **unpublished**: return `unknown` and explain.
 
 ## Data setup
 
-Full renewal index: `node scripts/build-renewals.js` (downloads NYPL CC0 TSVs). Tests use `data/renewals-fixture.json` when the index is absent.
+The CC0 NYPL index is bundled at `data/renewals-index.json` (see `data/renewals-index.ATTRIBUTION.txt`). Rebuild with `node scripts/build-renewals.js` if you want a fresher download. If that file is absent, searches use `data/renewals-fixture.json` and a miss in the renewal window is `unknown`, not `likely PD`.
 
 ## Limits
 
-Title/author matching is fuzzy and can miss or false-positive. HathiTrust terms were not verified (API use only). Not legal advice.
+A renewal hit requires the title and an original registration year within one year. Author overlap alone is ignored. The index can still miss a renewal or match a related edition. Not legal advice. US only.

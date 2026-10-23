@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 "use strict";
 
+const fs = require("fs");
 const { spawn } = require("child_process");
 const path = require("path");
 const { pdCutoffPublicationYear, assessPublication } = require("../server/copyright");
-const { findRenewal, normalizeText } = require("../server/renewals");
-const { verifyRightsCode } = require("../server/hathitrust");
+const { findRenewal, normalizeText, INDEX_PATH, FIXTURE_PATH } = require("../server/renewals");
+const { verifyRightsCode, RIGHTS_MEANINGS } = require("../server/hathitrust");
 const { handleToolCall } = require("../server/index");
+const { checkWork } = require("../server/check-work");
 const { DISCLAIMER } = require("../server/disclaimer");
 
 let passed = 0;
@@ -57,18 +59,74 @@ assert(foreign.verdict === "unknown", "foreign work => unknown");
 const unpub = assessPublication({ publicationYear: 1930, unpublished: true, currentYear: CURRENT });
 assert(unpub.verdict === "unknown", "unpublished work => unknown");
 
-// --- Fixtures ---
-const renewal = findRenewal("Strangers on a train", "Patricia Highsmith");
-assert(renewal.renewalFound === true, "fixture renewal match for Strangers on a train");
-assert(renewal.matches[0].renewalId === "R663598", "fixture renewal id R663598");
+// --- Bundled NYPL index ---
+const indexStat = fs.statSync(INDEX_PATH);
+assert(indexStat.size > 1_000_000, "bundled NYPL renewal index is present");
+const attribution = fs.readFileSync(path.join(__dirname, "..", "data", "renewals-index.ATTRIBUTION.txt"), "utf8");
+assert(/CC0/.test(attribution) && /NYPL/.test(attribution), "NYPL index attribution names NYPL and CC0");
+
+const renewal = findRenewal("Strangers on a train", "Patricia Highsmith", { year: 1950 });
+assert(renewal.renewalFound === true, "renewal match for Strangers on a train");
+assert(renewal.matches[0].renewalId === "R663598", "renewal id R663598");
+assert(
+  renewal.matches.every((m) => Math.abs(parseInt(String(m.originalDate).slice(0, 4), 10) - 1950) <= 1),
+  "Strangers matches are within one year of 1950"
+);
 
 assert(normalizeText("Strangers  on a train!") === "strangers on a train", "normalizeText");
+
+const authorOnly = findRenewal("Totally unrelated title", "Agatha Christie", { year: 1935 });
+assert(authorOnly.renewalFound === false, "author match alone never counts");
+
+// A 1962 renewal of Death in the Air (R305513, odat 1935-03-20, rdat 1962-11-28)
+// must not satisfy a different Christie book from 1939.
+const christie1939 = findRenewal("And then there were none", "Agatha Christie", { year: 1939 });
+assert(christie1939.renewalFound === true, "1939 And Then There Were None matches its own renewals");
+assert(
+  christie1939.matches.every((m) => m.renewalId !== "R305513"),
+  "a 1962 Agatha Christie renewal does not flag an unrelated 1939 Christie book"
+);
+assert(
+  christie1939.matches.every((m) => {
+    const y = parseInt(String(m.originalDate).slice(0, 4), 10);
+    return Math.abs(y - 1939) <= 1 && normalizeText(m.title).includes("and then there were none");
+  }),
+  "1939 Christie matches are that title and an original year within 1"
+);
 
 const pdVerify = verifyRightsCode("pdus", 1920, CURRENT);
 assert(
   pdVerify.verificationNotes.some((n) => n.includes("aligns")),
   "pdus + 1920 verifies against cutoff"
 );
+
+const ICUS_LABEL =
+  "In copyright in the United States, public domain elsewhere (HathiTrust rights code icus).";
+assert(RIGHTS_MEANINGS.icus === ICUS_LABEL, "icus label is in copyright in the US, public domain elsewhere");
+const icus = verifyRightsCode("icus", 1936, CURRENT);
+assert(icus.code === "icus" && icus.meaning === ICUS_LABEL, "verifyRightsCode returns the icus label");
+const icusBeforeCutoff = verifyRightsCode("icus", 1920, CURRENT);
+assert(
+  icusBeforeCutoff.verificationNotes.some((n) => n.includes("in-copyright") && n.includes("icus")),
+  "icus on or before the cutoff is treated as in-copyright in the US"
+);
+
+const mcp = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "mcp.json"), "utf8"));
+const mcpServer = mcp.mcpServers["public-domain-finder"];
+assert(mcpServer.cwd === "${CURSOR_PLUGIN_ROOT}", "mcp.json cwd is ${CURSOR_PLUGIN_ROOT}");
+assert(
+  mcpServer.args.some((arg) => String(arg).includes("${CURSOR_PLUGIN_ROOT}")),
+  "mcp.json server path uses ${CURSOR_PLUGIN_ROOT}"
+);
+
+const license = fs.readFileSync(path.join(__dirname, "..", "LICENSE"), "utf8");
+assert(license.includes("MIT License"), "LICENSE is the MIT license");
+assert(
+  license.includes("Copyright 2026 Michael McClanahan"),
+  "LICENSE copyright is 2026 Michael McClanahan"
+);
+const plugin = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "plugin.json"), "utf8"));
+assert(plugin.author.name === "Michael McClanahan", "plugin.json author is Michael McClanahan");
 
 // --- MCP in-process round-trip ---
 (async () => {
@@ -79,9 +137,43 @@ assert(
   const renewalTool = await handleToolCall("find_renewal", {
     title: "Strangers on a train",
     author: "Highsmith",
+    year: 1950,
   });
   assertDisclaimer(renewalTool);
   assert(renewalTool.renewalFound === true, "find_renewal tool via handler");
+
+  const gwtw = await handleToolCall("check_work", {
+    title: "Gone with the Wind",
+    author: "Margaret Mitchell",
+    year: 1936,
+    currentYear: CURRENT,
+  });
+  assertDisclaimer(gwtw);
+  assert(gwtw.verdict !== "likely PD", "Gone with the Wind (1936) is not likely PD");
+  assert(gwtw.verdict === "in copyright", "Gone with the Wind (1936) is in copyright");
+
+  const grapes = await handleToolCall("check_work", {
+    title: "The Grapes of Wrath",
+    author: "John Steinbeck",
+    year: 1939,
+    currentYear: CURRENT,
+  });
+  assertDisclaimer(grapes);
+  assert(grapes.verdict !== "likely PD", "The Grapes of Wrath (1939) is not likely PD");
+  assert(grapes.verdict === "in copyright", "The Grapes of Wrath (1939) is in copyright");
+
+  const fixture = JSON.parse(fs.readFileSync(FIXTURE_PATH, "utf8"));
+  for (const book of [
+    { title: "Gone with the Wind", author: "Margaret Mitchell", year: 1936 },
+    { title: "The Grapes of Wrath", author: "John Steinbeck", year: 1939 },
+  ]) {
+    const sample = await checkWork(
+      { ...book, currentYear: CURRENT },
+      { index: fixture, indexSource: "data/renewals-fixture.json" }
+    );
+    assert(sample.verdict === "unknown", `fixture-only ${book.title} (${book.year}) is unknown`);
+    assert(sample.verdict !== "likely PD", `fixture-only ${book.title} (${book.year}) is not likely PD`);
+  }
 
   // --- MCP stdio subprocess round-trip ---
   const serverPath = path.join(__dirname, "..", "server", "index.js");

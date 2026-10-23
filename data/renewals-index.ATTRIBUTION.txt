@@ -1,0 +1,16 @@
+NYPL Catalog of Copyright Entries renewals
+
+Source repository: https://github.com/NYPL/cce-renewals
+License: CC0 1.0 Universal
+https://creativecommons.org/publicdomain/zero/1.0/legalcode
+
+data/renewals-index.json is a search index of 165,078 rows built from the
+tab-separated files in that repository's data/ directory. Each row keeps
+author, title, oreg (original registration number), odat (original
+registration date), id (renewal id), and rdat (renewal date).
+
+The New York Public Library dedicated that dataset to the public domain
+under CC0. This index does not add a separate license to those rows.
+
+Built 23 October 2026 from the master-branch snapshot of NYPL/cce-renewals
+downloaded that day.
