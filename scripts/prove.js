@@ -1,0 +1,141 @@
+#!/usr/bin/env node
+"use strict";
+
+const { spawn } = require("child_process");
+const path = require("path");
+const { pdCutoffPublicationYear, assessPublication } = require("../server/copyright");
+const { findRenewal, normalizeText } = require("../server/renewals");
+const { verifyRightsCode } = require("../server/hathitrust");
+const { handleToolCall } = require("../server/index");
+const { DISCLAIMER } = require("../server/disclaimer");
+
+let passed = 0;
+let failed = 0;
+
+function assert(cond, msg) {
+  if (!cond) {
+    failed++;
+    console.error("FAIL:", msg);
+    return;
+  }
+  passed++;
+  console.log("ok:", msg);
+}
+
+function assertDisclaimer(obj) {
+  assert(obj.disclaimer === DISCLAIMER, "response includes disclaimer");
+}
+
+// --- Rules table (fixed currentYear 2026) ---
+const CURRENT = 2026;
+
+assert(pdCutoffPublicationYear(CURRENT) === 1930, "2026 PD cutoff year is 1930");
+
+const rulesTable = [
+  { year: 1925, renewal: undefined, verdict: "PD" },
+  { year: 1930, renewal: undefined, verdict: "PD" },
+  { year: 1931, renewal: false, verdict: "likely PD" },
+  { year: 1931, renewal: true, verdict: "in copyright" },
+  { year: 1960, renewal: false, verdict: "likely PD" },
+  { year: 1964, renewal: undefined, verdict: "in copyright" },
+  { year: 1977, renewal: undefined, verdict: "in copyright" },
+  { year: 1980, renewal: undefined, verdict: "in copyright" },
+];
+
+for (const row of rulesTable) {
+  const r = assessPublication({
+    publicationYear: row.year,
+    renewalFound: row.renewal,
+    currentYear: CURRENT,
+  });
+  assert(r.verdict === row.verdict, `year ${row.year} renewal=${row.renewal} => ${row.verdict}`);
+}
+
+const foreign = assessPublication({ publicationYear: 1930, foreign: true, currentYear: CURRENT });
+assert(foreign.verdict === "unknown", "foreign work => unknown");
+
+const unpub = assessPublication({ publicationYear: 1930, unpublished: true, currentYear: CURRENT });
+assert(unpub.verdict === "unknown", "unpublished work => unknown");
+
+// --- Fixtures ---
+const renewal = findRenewal("Strangers on a train", "Patricia Highsmith");
+assert(renewal.renewalFound === true, "fixture renewal match for Strangers on a train");
+assert(renewal.matches[0].renewalId === "R663598", "fixture renewal id R663598");
+
+assert(normalizeText("Strangers  on a train!") === "strangers on a train", "normalizeText");
+
+const pdVerify = verifyRightsCode("pdus", 1920, CURRENT);
+assert(
+  pdVerify.verificationNotes.some((n) => n.includes("aligns")),
+  "pdus + 1920 verifies against cutoff"
+);
+
+// --- MCP in-process round-trip ---
+(async () => {
+  const check = await handleToolCall("check_work", { title: "Test", author: "Nobody", year: 1920 });
+  assertDisclaimer(check);
+  assert(check.verdict === "PD", "check_work MCP handler PD for 1920");
+
+  const renewalTool = await handleToolCall("find_renewal", {
+    title: "Strangers on a train",
+    author: "Highsmith",
+  });
+  assertDisclaimer(renewalTool);
+  assert(renewalTool.renewalFound === true, "find_renewal tool via handler");
+
+  // --- MCP stdio subprocess round-trip ---
+  const serverPath = path.join(__dirname, "..", "server", "index.js");
+  const child = spawn("node", [serverPath], { stdio: ["pipe", "pipe", "inherit"] });
+
+  function rpc(id, method, params) {
+    return new Promise((resolve, reject) => {
+      const payload = JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n";
+      let buf = "";
+      const onData = (chunk) => {
+        buf += chunk.toString();
+        const lines = buf.split("\n");
+        buf = lines.pop();
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          const msg = JSON.parse(line);
+          if (msg.id === id) {
+            child.stdout.off("data", onData);
+            resolve(msg);
+          }
+        }
+      };
+      child.stdout.on("data", onData);
+      child.stdin.write(payload);
+      setTimeout(() => reject(new Error("timeout waiting for " + method)), 10000).unref();
+    });
+  }
+
+  const init = await rpc(10, "initialize", {
+    protocolVersion: "2024-11-05",
+    capabilities: {},
+    clientInfo: { name: "prove", version: "0" },
+  });
+  assert(init.result?.serverInfo?.name === "public-domain-finder", "stdio initialize");
+
+  const tools = await rpc(11, "tools/list", {});
+  assert(tools.result?.tools?.length === 4, "stdio tools/list returns 4 tools");
+
+  const call = await rpc(12, "tools/call", {
+    name: "check_work",
+    arguments: { year: 1930 },
+  });
+  const text = call.result?.content?.[0]?.text;
+  const parsed = JSON.parse(text);
+  assertDisclaimer(parsed);
+  assert(parsed.verdict === "PD", "stdio check_work 1930 => PD");
+
+  child.stdin.end();
+  child.kill();
+
+  console.log("");
+  console.log(`Tests: ${passed} passed, ${failed} failed`);
+  process.exit(failed > 0 ? 1 : 0);
+})().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

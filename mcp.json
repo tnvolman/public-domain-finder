@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "public-domain-finder": {
+      "command": "node",
+      "args": ["server/index.js"]
+    }
+  }
+}

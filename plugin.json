@@ -1,0 +1,13 @@
+{
+  "name": "public-domain-finder",
+  "displayName": "Public Domain Finder",
+  "version": "0.1.0",
+  "description": "US copyright guidance: 95-year rule, HathiTrust rights, NYPL renewal search, and Wikidata author dates.",
+  "author": {
+    "name": "Public Domain Finder"
+  },
+  "license": "MIT",
+  "keywords": ["copyright", "public-domain", "hathitrust", "mcp"],
+  "skills": "./skills/",
+  "mcpServers": "./mcp.json"
+}
