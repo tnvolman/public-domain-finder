@@ -86,6 +86,21 @@ assert(
   christie1939.matches.every((m) => m.renewalId !== "R305513"),
   "a 1962 Agatha Christie renewal does not flag an unrelated 1939 Christie book"
 );
+
+const hilltopRenewal = findRenewal("Hilltop", undefined, { year: 1931 });
+assert(hilltopRenewal.renewalFound === true, "Hilltop (1931) renewal is found");
+assert(
+  hilltopRenewal.matches.some((m) => m.renewalId === "R212244"),
+  "Hilltop (1931) renewal id R212244"
+);
+assert(
+  hilltopRenewal.matches.every((m) => Math.abs(parseInt(String(m.originalDate).slice(0, 4), 10) - 1931) <= 1),
+  "Hilltop matches are within one year of 1931"
+);
+assert(
+  !hilltopRenewal.matches.some((m) => m.renewalId === "R217199"),
+  "Hilltop does not match Hilltop house"
+);
 assert(
   christie1939.matches.every((m) => {
     const y = parseInt(String(m.originalDate).slice(0, 4), 10);
@@ -151,6 +166,19 @@ assert(plugin.author.name === "Michael McClanahan", "plugin.json author is Micha
   assertDisclaimer(gwtw);
   assert(gwtw.verdict !== "likely PD", "Gone with the Wind (1936) is not likely PD");
   assert(gwtw.verdict === "in copyright", "Gone with the Wind (1936) is in copyright");
+  assert(
+    christie1939.matches.every((m) => m.renewalId !== "R305513") && gwtw.verdict === "in copyright",
+    "Christie 1939 still excludes the 1962 renewal and Gone with the Wind stays in copyright"
+  );
+
+  const hilltop = await handleToolCall("check_work", {
+    title: "Hilltop",
+    year: 1931,
+    currentYear: CURRENT,
+  });
+  assertDisclaimer(hilltop);
+  assert(hilltop.verdict !== "likely PD", "check_work Hilltop (1931) is not likely PD");
+  assert(hilltop.verdict === "in copyright", "check_work Hilltop (1931) is in copyright");
 
   const grapes = await handleToolCall("check_work", {
     title: "The Grapes of Wrath",

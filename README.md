@@ -120,7 +120,7 @@ Those two rows are both original registration date `1936-06-30`, renewal ids `R3
 - `unpublished: true` is `unknown`. The reason text says life-of-author terms are not modeled.
 - A missing year is `unknown`, unless `isbn` or `oclc` is set and a HathiTrust record supplies one.
 
-`find_renewal` lowercases and strips punctuation. A row is kept only when the title matches (equal, contained, or every significant query token is present) and `odat` is within ±1 year. Author text only affects rank among those rows. At most 10 rows are returned.
+`find_renewal` lowercases and strips punctuation. An index title also loses a trailing `, by ...` byline and trailing punctuation before it is compared, so `Hilltop` matches `Hilltop, by Evelyn Miller Pierce.` A row is kept only when that title matches (equal, contained, or every significant query token is present) and `odat` is within ±1 year. Author text only affects rank among those rows. At most 10 rows are returned.
 
 ## Limits
 

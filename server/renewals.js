@@ -42,10 +42,19 @@ function significantTitleTokens(s) {
     .filter((t) => t.length > 2 && !TITLE_STOP.has(t));
 }
 
+/**
+ * NYPL often stores "Title, by Author." Strip that trailing byline and any
+ * punctuation left on the title so a one-word title can match exactly.
+ */
+function indexTitleForMatch(title) {
+  const withoutByline = String(title || "").replace(/,\s*by\b[\s\S]*$/i, "");
+  return withoutByline.replace(/[\s.,;:!?]+$/g, "").trim();
+}
+
 /** Title match: equal, or the full query is contained, or every significant query token is in the row. */
 function titlesMatch(queryTitle, rowTitle) {
   const q = normalizeText(queryTitle);
-  const r = normalizeText(rowTitle);
+  const r = normalizeText(indexTitleForMatch(rowTitle));
   if (!q || !r) return false;
   if (q === r) return true;
   const shorter = q.length <= r.length ? q : r;
@@ -74,7 +83,7 @@ function yearWithinOne(queryYear, odat) {
 function scoreMatch(queryTitle, queryAuthor, row) {
   const qTitle = normalizeText(queryTitle);
   const qAuthor = normalizeText(queryAuthor);
-  const rTitle = normalizeText(row.title);
+  const rTitle = normalizeText(indexTitleForMatch(row.title));
   const rAuthor = normalizeText(row.author);
 
   if (!qTitle && !qAuthor) return 0;
@@ -158,6 +167,7 @@ function findRenewal(title, author, options = {}) {
 
 module.exports = {
   normalizeText,
+  indexTitleForMatch,
   titlesMatch,
   yearWithinOne,
   findRenewal,

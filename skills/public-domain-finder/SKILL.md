@@ -38,4 +38,4 @@ The CC0 NYPL index is bundled at `data/renewals-index.json` (see `data/renewals-
 
 ## Limits
 
-A renewal hit requires the title and an original registration year within one year. Author overlap alone is ignored. The index can still miss a renewal or match a related edition. Not legal advice. US only.
+A renewal hit requires the title and an original registration year within one year. Index titles drop a trailing `, by ...` byline before comparison. Author overlap alone is ignored. The index can still miss a renewal or match a related edition. Not legal advice. US only.
