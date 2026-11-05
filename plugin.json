@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "description": "US copyright guidance: 95-year rule, HathiTrust rights, NYPL renewal search, and Wikidata author dates.",
   "author": {
-    "name": "Michael McClanahan"
+    "name": "Michael McClanahan (@tnvolman)"
   },
   "license": "MIT",
   "keywords": ["copyright", "public-domain", "hathitrust", "mcp"],

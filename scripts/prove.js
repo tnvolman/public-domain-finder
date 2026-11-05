@@ -137,11 +137,11 @@ assert(
 const license = fs.readFileSync(path.join(__dirname, "..", "LICENSE"), "utf8");
 assert(license.includes("MIT License"), "LICENSE is the MIT license");
 assert(
-  license.includes("Copyright 2026 Michael McClanahan"),
-  "LICENSE copyright is 2026 Michael McClanahan"
+  license.includes("Copyright (c) 2026 Michael McClanahan"),
+  "LICENSE copyright is (c) 2026 Michael McClanahan"
 );
 const plugin = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "plugin.json"), "utf8"));
-assert(plugin.author.name === "Michael McClanahan", "plugin.json author is Michael McClanahan");
+assert(plugin.author.name === "Michael McClanahan (@tnvolman)", "plugin.json author is Michael McClanahan (@tnvolman)");
 
 // --- MCP in-process round-trip ---
 (async () => {

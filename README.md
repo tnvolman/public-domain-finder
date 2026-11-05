@@ -174,6 +174,6 @@ The script checks the 2026 cutoff, the verdict table, the bundled Highsmith rene
 
 ## Repository license
 
-The plugin code is [MIT](LICENSE), Copyright 2026 Michael McClanahan. [`plugin.json`](plugin.json) names the same author and license. The NYPL rows stay under CC0; see the attribution file above.
+The plugin code is [MIT](LICENSE), Copyright (c) 2026 Michael McClanahan. [`plugin.json`](plugin.json) names the same author and license. The NYPL rows stay under CC0; see the attribution file above.
 
-Built by Michael McClanahan (@TNVOLMAN)
+Built by Michael McClanahan (@tnvolman)
